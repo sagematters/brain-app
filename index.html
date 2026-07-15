@@ -61,6 +61,8 @@
   .badge.local{background:#33313b; color:var(--dim)}
   .badge.synced{background:#1e3325; color:var(--green)}
   .del{background:none;border:none;color:#55535e;font-size:12px;cursor:pointer;padding:4px}
+  .edit{background:none;border:none;color:var(--gold);font-size:12px;cursor:pointer;padding:4px}
+  #draft.editing{border-color:var(--gold); box-shadow:0 0 0 2px rgba(212,169,78,.18)}
 
   /* Settings sheet */
   #sheet{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none;
@@ -128,6 +130,7 @@ const $ = id => document.getElementById(id);
 const KEY_E = 'brain_entries_v1', KEY_S = 'brain_settings_v1';
 let entries = JSON.parse(localStorage.getItem(KEY_E) || '[]');
 let settings = JSON.parse(localStorage.getItem(KEY_S) || '{"owner":"sagematters","repo":"David-s-Brain","token":""}');
+let editingId = null;
 
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show');
   setTimeout(()=>t.classList.remove('show'), 2600); }
@@ -147,16 +150,35 @@ function render(){
     if(d!==lastDay){ lastDay=d; const h=document.createElement('div');
       h.className='day'; h.textContent=d; box.appendChild(h); }
     const c=document.createElement('div'); c.className='card';
-    c.innerHTML = '<p></p><div class="meta"><time>'+fmtTime(e.ts)+'</time>'+
+    c.innerHTML = '<p></p><div class="meta"><time>'+fmtTime(e.ts)+(e.editedTs?' &middot; edited':'')+'</time>'+
       '<span><span class="badge '+(e.synced?'synced':'local')+'">'+(e.synced?'backed up':'on phone')+'</span>'+
+      ' <button class="edit" data-id="'+e.id+'">edit</button>'+
       ' <button class="del" data-id="'+e.id+'">delete</button></span></div>';
     c.querySelector('p').textContent = e.text;
     box.appendChild(c);
   });
+  box.querySelectorAll('.edit').forEach(b=>b.onclick=()=>startEdit(b.dataset.id));
   box.querySelectorAll('.del').forEach(b=>b.onclick=()=>{
     if(confirm('Delete this entry from the phone? (A backed-up copy stays on GitHub.)')){
+      if(editingId===b.dataset.id) cancelEdit();
       entries = entries.filter(x=>x.id!==b.dataset.id); saveLocal();
     }});
+}
+
+function startEdit(id){
+  const e = entries.find(x=>x.id===id); if(!e) return;
+  stopMic(); editingId = id;
+  const d = $('draft'); d.value = e.text; d.classList.add('editing');
+  $('saveBtn').textContent = 'Update entry';
+  $('clearBtn').textContent = 'Cancel';
+  $('micHint').textContent = 'editing — fix the words, then tap Update';
+  window.scrollTo({top:0, behavior:'smooth'}); d.focus();
+}
+function cancelEdit(){
+  editingId = null;
+  const d = $('draft'); d.value=''; d.classList.remove('editing');
+  $('saveBtn').textContent='Save entry'; $('clearBtn').textContent='Clear';
+  $('micHint').textContent='tap to talk — I’ll write it down';
 }
 
 /* ---------- voice ---------- */
@@ -189,12 +211,18 @@ $('saveBtn').onclick = () => {
   const text = $('draft').value.trim();
   if(!text){ toast('Nothing to save yet'); return; }
   stopMic();
-  entries.push({ id: Date.now()+'-'+Math.random().toString(36).slice(2,7),
-    ts: Date.now(), text, synced:false });
-  $('draft').value=''; saveLocal(); toast('Saved on phone');
+  if(editingId){
+    const e = entries.find(x=>x.id===editingId);
+    if(e){ e.text = text; e.editedTs = Date.now(); e.synced = false; }
+    cancelEdit(); saveLocal(); toast('Updated');
+  } else {
+    entries.push({ id: Date.now()+'-'+Math.random().toString(36).slice(2,7),
+      ts: Date.now(), text, synced:false });
+    $('draft').value=''; saveLocal(); toast('Saved on phone');
+  }
   if(settings.token) syncAll();
 };
-$('clearBtn').onclick = () => { stopMic(); $('draft').value=''; };
+$('clearBtn').onclick = () => { stopMic(); editingId ? cancelEdit() : ($('draft').value=''); };
 
 /* ---------- GitHub sync ---------- */
 function b64(s){ return btoa(unescape(encodeURIComponent(s))); }
@@ -203,15 +231,22 @@ async function pushEntry(e){
   const d = new Date(e.ts);
   const name = d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'-'+
     pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+'.md';
-  const md = '---\ndate: '+d.toLocaleString()+'\nsource: voice-journal\n---\n\n'+e.text+'\n';
-  const res = await fetch('https://api.github.com/repos/'+settings.owner+'/'+settings.repo+
-    '/contents/journal/'+name, {
-    method:'PUT',
-    headers:{ 'Authorization':'Bearer '+settings.token,
-      'Accept':'application/vnd.github+json' },
-    body: JSON.stringify({ message:'journal: '+d.toLocaleString(), content:b64(md) })
-  });
+  const path = 'journal/'+name;
+  const edited = e.editedTs ? '\nedited: '+new Date(e.editedTs).toLocaleString() : '';
+  const md = '---\ndate: '+d.toLocaleString()+'\nsource: voice-journal'+edited+'\n---\n\n'+e.text+'\n';
+  const api = 'https://api.github.com/repos/'+settings.owner+'/'+settings.repo+'/contents/'+path;
+  const headers = { 'Authorization':'Bearer '+settings.token, 'Accept':'application/vnd.github+json' };
+  // If the file already exists, GitHub needs its sha to overwrite (edits). Look it up.
+  let sha = e.sha || null;
+  if(!sha){
+    const g = await fetch(api, { headers });
+    if(g.ok){ const gj = await g.json(); sha = gj.sha; }
+  }
+  const body = { message:'journal: '+d.toLocaleString(), content:b64(md) };
+  if(sha) body.sha = sha;
+  const res = await fetch(api, { method:'PUT', headers, body:JSON.stringify(body) });
   if(!res.ok) throw new Error(res.status);
+  const rj = await res.json(); e.sha = rj.content.sha;
 }
 async function syncAll(){
   const un = entries.filter(e=>!e.synced);

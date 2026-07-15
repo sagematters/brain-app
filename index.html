@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f0f14">
+<title>David's Brain</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Brain">
+<style>
+  :root{
+    --bg:#0f0f14; --card:#1a1a22; --card2:#22222c; --text:#e8e6e0;
+    --dim:#8a8894; --gold:#d4a94e; --gold-dim:#7a6636; --red:#c0574f; --green:#5fa870;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,'Segoe UI',Roboto,sans-serif;
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  header{display:flex; align-items:center; justify-content:space-between;
+    padding:18px 20px 8px}
+  h1{font-size:20px; margin:0; letter-spacing:.3px; color:var(--gold); font-weight:600}
+  h1 small{color:var(--dim); font-weight:400; font-size:12px; display:block; margin-top:2px}
+  #gearBtn{background:none;border:none;color:var(--dim);font-size:22px;padding:8px;cursor:pointer}
+  main{padding:0 16px 40px; max-width:640px; margin:0 auto}
+
+  /* Mic */
+  .micWrap{display:flex; flex-direction:column; align-items:center; padding:18px 0 6px}
+  #micBtn{width:92px;height:92px;border-radius:50%;border:2px solid var(--gold-dim);
+    background:var(--card); color:var(--gold); font-size:38px; cursor:pointer;
+    transition:all .25s; display:flex;align-items:center;justify-content:center}
+  #micBtn.live{background:var(--gold); color:#14110a; border-color:var(--gold);
+    box-shadow:0 0 0 10px rgba(212,169,78,.15), 0 0 0 22px rgba(212,169,78,.06);
+    animation:pulse 1.6s infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 14px rgba(212,169,78,.18),0 0 0 30px rgba(212,169,78,.05)}}
+  #micHint{color:var(--dim); font-size:13px; margin-top:10px}
+
+  /* Draft */
+  #draft{width:100%; min-height:110px; background:var(--card); color:var(--text);
+    border:1px solid #2c2c38; border-radius:14px; padding:14px; font-size:16px;
+    line-height:1.5; resize:vertical; margin-top:14px; font-family:inherit}
+  #draft::placeholder{color:#55535e}
+  .row{display:flex; gap:10px; margin-top:10px}
+  .btn{flex:1; padding:13px; border-radius:12px; border:none; font-size:15px;
+    font-weight:600; cursor:pointer}
+  .btn.gold{background:var(--gold); color:#14110a}
+  .btn.ghost{background:var(--card2); color:var(--dim)}
+
+  /* Entries */
+  #entries{margin-top:26px}
+  .day{color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:1px;
+    margin:18px 4px 8px}
+  .card{background:var(--card); border:1px solid #26262f; border-radius:14px;
+    padding:14px 14px 10px; margin-bottom:10px}
+  .card p{margin:0; white-space:pre-wrap; font-size:15px; line-height:1.55}
+  .meta{display:flex; justify-content:space-between; align-items:center; margin-top:8px}
+  .meta time{color:var(--dim); font-size:12px}
+  .badge{font-size:11px; padding:2px 8px; border-radius:20px}
+  .badge.local{background:#33313b; color:var(--dim)}
+  .badge.synced{background:#1e3325; color:var(--green)}
+  .del{background:none;border:none;color:#55535e;font-size:12px;cursor:pointer;padding:4px}
+
+  /* Settings sheet */
+  #sheet{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none;
+    align-items:flex-end; z-index:10}
+  #sheet.open{display:flex}
+  .sheetIn{background:var(--card); width:100%; max-width:640px; margin:0 auto;
+    border-radius:20px 20px 0 0; padding:22px 20px calc(28px + env(safe-area-inset-bottom))}
+  .sheetIn h2{margin:0 0 4px; font-size:17px; color:var(--gold)}
+  .sheetIn p.note{color:var(--dim); font-size:13px; line-height:1.5; margin:6px 0 14px}
+  .sheetIn label{display:block; color:var(--dim); font-size:12px; margin:12px 0 5px;
+    text-transform:uppercase; letter-spacing:.7px}
+  .sheetIn input{width:100%; background:var(--bg); border:1px solid #2c2c38;
+    color:var(--text); border-radius:10px; padding:11px 12px; font-size:15px}
+  #syncStatus{font-size:13px; margin-top:12px; min-height:18px; color:var(--dim)}
+  #toast{position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:var(--card2); color:var(--text); padding:10px 18px; border-radius:24px;
+    font-size:14px; opacity:0; transition:opacity .3s; pointer-events:none; z-index:20;
+    border:1px solid #33313b}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>David&rsquo;s Brain<small id="count"></small></h1>
+  <button id="gearBtn" aria-label="Settings">&#9881;</button>
+</header>
+
+<main>
+  <div class="micWrap">
+    <button id="micBtn" aria-label="Record">&#127908;</button>
+    <div id="micHint">tap to talk &mdash; I&rsquo;ll write it down</div>
+  </div>
+
+  <textarea id="draft" placeholder="…or just type it here. Ideas, what happened today, how it actually felt. This is the room where the unshared thoughts are normal."></textarea>
+  <div class="row">
+    <button class="btn ghost" id="clearBtn">Clear</button>
+    <button class="btn gold" id="saveBtn">Save entry</button>
+  </div>
+
+  <div id="entries"></div>
+</main>
+
+<div id="sheet">
+  <div class="sheetIn">
+    <h2>Backup to GitHub</h2>
+    <p class="note">Entries always save on this phone first. Add a GitHub token to also
+    back them up to your <b>private</b> repo (sagematters/Davids-brain). Create the token at
+    github.com &rarr; Settings &rarr; Developer settings &rarr; Fine-grained tokens: give it access to
+    <b>only</b> that one repo, with Contents &rarr; Read and write. Paste it once; it stays on your phone.</p>
+    <label>GitHub username</label><input id="setOwner" placeholder="sagematters">
+    <label>Repository name</label><input id="setRepo" placeholder="Davids-brain">
+    <label>Fine-grained token</label><input id="setToken" type="password" placeholder="github_pat_…">
+    <div class="row">
+      <button class="btn ghost" id="closeSheet">Close</button>
+      <button class="btn gold" id="saveSet">Save &amp; sync now</button>
+    </div>
+    <div id="syncStatus"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY_E = 'brain_entries_v1', KEY_S = 'brain_settings_v1';
+let entries = JSON.parse(localStorage.getItem(KEY_E) || '[]');
+let settings = JSON.parse(localStorage.getItem(KEY_S) || '{"owner":"sagematters","repo":"Davids-brain","token":""}');
+
+function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2600); }
+function saveLocal(){ localStorage.setItem(KEY_E, JSON.stringify(entries)); render(); }
+
+/* ---------- render ---------- */
+function fmtDay(ts){ return new Date(ts).toLocaleDateString(undefined,
+  {weekday:'long', month:'long', day:'numeric'}); }
+function fmtTime(ts){ return new Date(ts).toLocaleTimeString(undefined,
+  {hour:'numeric', minute:'2-digit'}); }
+function render(){
+  $('count').textContent = entries.length ? entries.length + ' entries' : 'your private journal';
+  const box = $('entries'); box.innerHTML='';
+  let lastDay='';
+  [...entries].sort((a,b)=>b.ts-a.ts).forEach(e=>{
+    const d=fmtDay(e.ts);
+    if(d!==lastDay){ lastDay=d; const h=document.createElement('div');
+      h.className='day'; h.textContent=d; box.appendChild(h); }
+    const c=document.createElement('div'); c.className='card';
+    c.innerHTML = '<p></p><div class="meta"><time>'+fmtTime(e.ts)+'</time>'+
+      '<span><span class="badge '+(e.synced?'synced':'local')+'">'+(e.synced?'backed up':'on phone')+'</span>'+
+      ' <button class="del" data-id="'+e.id+'">delete</button></span></div>';
+    c.querySelector('p').textContent = e.text;
+    box.appendChild(c);
+  });
+  box.querySelectorAll('.del').forEach(b=>b.onclick=()=>{
+    if(confirm('Delete this entry from the phone? (A backed-up copy stays on GitHub.)')){
+      entries = entries.filter(x=>x.id!==b.dataset.id); saveLocal();
+    }});
+}
+
+/* ---------- voice ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec=null, live=false, baseText='';
+if(SR){
+  rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = 'en-US';
+  rec.onresult = ev => {
+    let fin='', inter='';
+    for(let i=0;i<ev.results.length;i++){
+      (ev.results[i].isFinal ? fin+=ev.results[i][0].transcript : inter+=ev.results[i][0].transcript);
+    }
+    $('draft').value = (baseText + ' ' + fin + ' ' + inter).replace(/\s+/g,' ').trim();
+  };
+  rec.onend = () => { if(live){ try{rec.start();}catch(e){} } };
+  rec.onerror = e => { if(e.error==='not-allowed'){ stopMic();
+    toast('Microphone blocked — allow it in your browser settings'); } };
+}else{
+  $('micHint').textContent = 'voice not supported in this browser — typing works';
+}
+function startMic(){ if(!rec) return; baseText = $('draft').value;
+  live=true; $('micBtn').classList.add('live'); $('micHint').textContent='listening… tap to stop';
+  try{rec.start();}catch(e){} }
+function stopMic(){ live=false; if(rec) try{rec.stop();}catch(e){}
+  $('micBtn').classList.remove('live'); $('micHint').textContent='tap to talk — I’ll write it down'; }
+$('micBtn').onclick = () => live ? stopMic() : startMic();
+
+/* ---------- save ---------- */
+$('saveBtn').onclick = () => {
+  const text = $('draft').value.trim();
+  if(!text){ toast('Nothing to save yet'); return; }
+  stopMic();
+  entries.push({ id: Date.now()+'-'+Math.random().toString(36).slice(2,7),
+    ts: Date.now(), text, synced:false });
+  $('draft').value=''; saveLocal(); toast('Saved on phone');
+  if(settings.token) syncAll();
+};
+$('clearBtn').onclick = () => { stopMic(); $('draft').value=''; };
+
+/* ---------- GitHub sync ---------- */
+function b64(s){ return btoa(unescape(encodeURIComponent(s))); }
+function pad(n){ return String(n).padStart(2,'0'); }
+async function pushEntry(e){
+  const d = new Date(e.ts);
+  const name = d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'-'+
+    pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+'.md';
+  const md = '---\ndate: '+d.toLocaleString()+'\nsource: voice-journal\n---\n\n'+e.text+'\n';
+  const res = await fetch('https://api.github.com/repos/'+settings.owner+'/'+settings.repo+
+    '/contents/journal/'+name, {
+    method:'PUT',
+    headers:{ 'Authorization':'Bearer '+settings.token,
+      'Accept':'application/vnd.github+json' },
+    body: JSON.stringify({ message:'journal: '+d.toLocaleString(), content:b64(md) })
+  });
+  if(!res.ok) throw new Error(res.status);
+}
+async function syncAll(){
+  const un = entries.filter(e=>!e.synced);
+  if(!un.length){ $('syncStatus').textContent='Everything is backed up.'; return; }
+  $('syncStatus').textContent='Backing up '+un.length+'…';
+  let ok=0;
+  for(const e of un){
+    try{ await pushEntry(e); e.synced=true; ok++; saveLocal(); }
+    catch(err){ $('syncStatus').textContent = 'Backup stopped (error '+err.message+
+      '). Check the token has Contents read/write on that repo.'; return; }
+  }
+  $('syncStatus').textContent='Backed up '+ok+' entr'+(ok===1?'y':'ies')+' ✓';
+  toast('Backed up to GitHub ✓');
+}
+
+/* ---------- settings ---------- */
+$('gearBtn').onclick = () => { $('setOwner').value=settings.owner;
+  $('setRepo').value=settings.repo; $('setToken').value=settings.token;
+  $('sheet').classList.add('open'); };
+$('closeSheet').onclick = () => $('sheet').classList.remove('open');
+$('sheet').onclick = e => { if(e.target.id==='sheet') $('sheet').classList.remove('open'); };
+$('saveSet').onclick = () => {
+  settings = { owner:$('setOwner').value.trim()||'sagematters',
+    repo:$('setRepo').value.trim()||'Davids-brain', token:$('setToken').value.trim() };
+  localStorage.setItem(KEY_S, JSON.stringify(settings));
+  settings.token ? syncAll() : $('syncStatus').textContent='Saved. Add a token to enable backup.';
+};
+
+render();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

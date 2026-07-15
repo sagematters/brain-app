@@ -107,11 +107,11 @@
   <div class="sheetIn">
     <h2>Backup to GitHub</h2>
     <p class="note">Entries always save on this phone first. Add a GitHub token to also
-    back them up to your <b>private</b> repo (sagematters/Davids-brain). Create the token at
+    back them up to your <b>private</b> repo (sagematters/David-s-Brain). Create the token at
     github.com &rarr; Settings &rarr; Developer settings &rarr; Fine-grained tokens: give it access to
     <b>only</b> that one repo, with Contents &rarr; Read and write. Paste it once; it stays on your phone.</p>
     <label>GitHub username</label><input id="setOwner" placeholder="sagematters">
-    <label>Repository name</label><input id="setRepo" placeholder="Davids-brain">
+    <label>Repository name</label><input id="setRepo" placeholder="David-s-Brain">
     <label>Fine-grained token</label><input id="setToken" type="password" placeholder="github_pat_…">
     <div class="row">
       <button class="btn ghost" id="closeSheet">Close</button>
@@ -127,7 +127,7 @@
 const $ = id => document.getElementById(id);
 const KEY_E = 'brain_entries_v1', KEY_S = 'brain_settings_v1';
 let entries = JSON.parse(localStorage.getItem(KEY_E) || '[]');
-let settings = JSON.parse(localStorage.getItem(KEY_S) || '{"owner":"sagematters","repo":"Davids-brain","token":""}');
+let settings = JSON.parse(localStorage.getItem(KEY_S) || '{"owner":"sagematters","repo":"David-s-Brain","token":""}');
 
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show');
   setTimeout(()=>t.classList.remove('show'), 2600); }
@@ -235,7 +235,7 @@ $('closeSheet').onclick = () => $('sheet').classList.remove('open');
 $('sheet').onclick = e => { if(e.target.id==='sheet') $('sheet').classList.remove('open'); };
 $('saveSet').onclick = () => {
   settings = { owner:$('setOwner').value.trim()||'sagematters',
-    repo:$('setRepo').value.trim()||'Davids-brain', token:$('setToken').value.trim() };
+    repo:$('setRepo').value.trim()||'David-s-Brain', token:$('setToken').value.trim() };
   localStorage.setItem(KEY_S, JSON.stringify(settings));
   settings.token ? syncAll() : $('syncStatus').textContent='Saved. Add a token to enable backup.';
 };
